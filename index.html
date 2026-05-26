@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Verification Store</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes turbo-orbit-1 {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(120px, -180px) scale(1.4); }
+            66% { transform: translate(-90px, 90px) scale(0.7); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        @keyframes turbo-orbit-2 {
+            0% { transform: translate(0px, 0px) scale(1.3); }
+            50% { transform: translate(-140px, 150px) scale(0.8); }
+            100% { transform: translate(0px, 0px) scale(1.3); }
+        }
+        .sphere-1 { animation: turbo-orbit-1 5.5s infinite ease-in-out; }
+        .sphere-2 { animation: turbo-orbit-2 6.5s infinite ease-in-out; }
+        
+        .page { display: block; opacity: 1; }
+        .hidden-page { display: none !important; }
+        
+        body { background: #03060c; color: #f8fafc; -webkit-user-select: none; user-select: none; font-family: system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+        
+        #app-wrapper {
+            opacity: 0;
+            animation: fadeInApp 1.0s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+        @keyframes fadeInApp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .app-card { 
+            background: rgba(10, 18, 32, 0.7); 
+            border: 1px solid rgba(255, 255, 255, 0.04); 
+            backdrop-filter: blur(20px); 
+            border-radius: 24px;
+        }
+        
+        .nav-container {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 88%; max-width: 360px; background: rgba(7, 12, 22, 0.85);
+            backdrop-filter: blur(25px); border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 24px; padding: 5px; z-index: 50; box-shadow: 0 12px 35px rgba(0,0,0,0.6);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        
+        .tab-indicator {
+            position: absolute; height: calc(100% - 10px); top: 5px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.25);
+            border-radius: 18px; z-index: 1;
+        }
+        .pos-home { left: 5px; width: calc(33.33% - 7px); }
+        .pos-support { left: calc(33.33% + 2px); width: calc(33.33% - 4px); }
+        .pos-settings { left: calc(66.66% + 2px); width: calc(33.33% - 7px); }
+
+        .keyboard-open .nav-container, 
+        .keyboard-open .howto-wrapper {
+            display: none !important;
+        }
+
+        .animate-fade { animation: fadeIn 0.15s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        
+        .btn-glow { box-shadow: 0 4px 20px rgba(59, 130, 246, 0.25); background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+        .btn-secondary { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+        
+        .glass-modal {
+            background: rgba(8, 14, 26, 0.6) !important;
+            backdrop-filter: blur(30px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0px rgba(255,255,255,0.1);
+        }
+    </style>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body class="min-h-screen pb-44 antialiased">
+
+    <div class="fixed inset-0 z-[-1] overflow-hidden bg-[#03060c]">
+        <div class="sphere-1 absolute top-[15%] left-[-5%] w-[350px] h-[350px] bg-purple-600/10 rounded-full blur-[100px]"></div>
+        <div class="sphere-2 absolute bottom-[25%] right-[-10%] w-[400px] h-[400px] bg-blue-600/10 rounded-full blur-[110px]"></div>
+    </div>
+
+    <div id="app-wrapper" class="max-w-md mx-auto p-4 space-y-5">
+        
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ ПРОФИЛЯ -->
+        <div class="flex items-center justify-between py-1">
+            <div onclick="openProfileModal()" class="flex items-center gap-2 cursor-pointer bg-white/5 hover:bg-white/10 border border-white/5 pl-1.5 pr-3 py-1 rounded-2xl active:scale-95 transition-all">
+                <div id="user-avatar" class="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center text-xs font-black text-white uppercase overflow-hidden">
+                    <img id="user-avatar-img" class="w-full h-full object-cover hidden" src="" alt="">
+                    <span id="user-avatar-placeholder">U</span>
+                </div>
+                <span id="user-nickname" class="text-xs font-bold text-slate-300 tracking-wide">Загрузка...</span>
+            </div>
+            
+            <button onclick="openInfoModal()" class="flex items-center gap-1.5 bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/25 px-4 py-1.5 rounded-2xl active:scale-95 transition-all">
+                <svg class="w-3.5 h-3.5 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                <span class="text-[11px] font-black tracking-wide text-blue-400" data-lang="top_info_btn">Инфо</span>
+            </button>
+        </div>
+
+        <!-- ГЛАВНАЯ СТРАНИЦА -->
+        <div id="page-home" class="page space-y-5">
+            <div class="space-y-4">
+                <div onclick="openGameShop('pubg')" class="app-card p-3 flex items-center justify-between cursor-pointer hover:border-blue-500/40 active:scale-[0.99] transition-all bg-gradient-to-r from-slate-900/80 via-slate-950/60 to-slate-900/30 group">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-14 h-14 rounded-2xl border border-white/10 overflow-hidden bg-slate-950 flex-shrink-0">
+                            <img src="https://i.ibb.co/6R4mGfW/image-3696c0.png" alt="PUBG" class="w-full h-full object-cover">
+                        </div>
+                        <div>
+                            <div class="font-black text-sm tracking-wider text-white group-hover:text-blue-400">PUBG MOBILE</div>
+                            <div class="text-[11px] text-gray-400 mt-0.5" data-lang="game_desc">Отправка анкеты аккаунта</div>
+                        </div>
+                    </div>
+                    <svg class="w-4 h-4 text-gray-500 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                </div>
+
+                <div onclick="openGameShop('brawl')" class="app-card p-3 flex items-center justify-between cursor-pointer hover:border-purple-500/40 active:scale-[0.99] transition-all bg-gradient-to-r from-slate-900/80 via-slate-950/60 to-slate-900/30 group">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-14 h-14 rounded-2xl border border-white/10 overflow-hidden bg-slate-950 flex-shrink-0 p-2">
+                            <img src="https://cdn.brawlify.com/gamemodes/icons/Gem-Grab.png" alt="Brawl Stars" class="w-full h-full object-contain">
+                        </div>
+                        <div>
+                            <div class="font-black text-sm tracking-wider text-white group-hover:text-purple-400">BRAWL STARS</div>
+                            <div class="text-[11px] text-gray-400 mt-0.5" data-lang="game_desc">Отправка анкеты аккаунта</div>
+                        </div>
+                    </div>
+                    <svg class="w-4 h-4 text-gray-500 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <a href="https://t.me/otzviWakeUP72" target="_blank" class="app-card p-3.5 text-center block transition-all active:scale-95">
+                        <div class="text-[11px] uppercase tracking-wider font-black text-emerald-400" data-lang="btn_reviews">🔥 Отзывы</div>
+                        <div class="text-[9px] text-gray-400 mt-0.5">t.me/otzviWakeUP72</div>
+                    </a>
+                    <a href="https://t.me/WakeUp_GARANT" target="_blank" class="app-card p-3.5 text-center block transition-all active:scale-95">
+                        <div class="text-[11px] uppercase tracking-wider font-black text-blue-400" data-lang="btn_garant">🎄 Гарант</div>
+                        <div class="text-[9px] text-gray-400 mt-0.5">@WakeUp_GARANT</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- СТРАНИЦА КОНСТРУКТОРА АНКЕТЫ -->
+        <div id="page-game-shop" class="page hidden-page space-y-5 animate-fade">
+            <div class="flex items-center gap-3">
+                <button onclick="goBackHome()" class="bg-slate-800/80 hover:bg-slate-700 text-white border border-white/5 px-3 py-1.5 rounded-xl text-xs font-bold" data-lang="back_btn">← Назад</button>
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-100"><span data-lang="form_title">Anketa</span> (<span id="step-counter">Шаг 1 из 2</span>)</h2>
+            </div>
+
+            <div class="app-card p-5 space-y-4 shadow-2xl bg-slate-950/80">
+                <div class="text-xs text-gray-400 font-bold">
+                    <span data-lang="selected_prod_label">Выбрано:</span> <span id="selected-item-title" class="text-sm ml-1">-</span>
+                </div>
+                
+                <div id="step-1-container" class="space-y-3.5"></div>
+                <div id="step-2-container" class="space-y-3.5 hidden"></div>
+
+                <div id="order-error-msg" class="hidden text-xs text-red-400 font-medium bg-red-500/10 border border-red-500/20 p-3 rounded-xl" data-lang="error_msg">Заполните поля!</div>
+
+                <div class="flex gap-2">
+                    <button id="btn-prev-step" onclick="prevStep()" class="flex-1 btn-secondary text-white font-bold py-3.5 rounded-2xl text-xs uppercase tracking-wider hidden" data-lang="btn_prev">Назад</button>
+                    <button id="btn-next-step" onclick="nextStep()" class="flex-1 btn-glow text-white font-bold py-3.5 rounded-2xl text-xs uppercase tracking-wider" data-lang="btn_next">Далее</button>
+                    <button id="btn-submit-order" onclick="createOrderReal()" class="flex-1 btn-glow text-white font-bold py-3.5 rounded-2xl text-xs uppercase tracking-wider hidden" data-lang="btn_submit">Отправить</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- СТРАНИЦА ПОДДЕРЖКИ -->
+        <div id="page-support" class="page hidden-page space-y-4 animate-fade">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-blue-400" data-lang="nav_support">Написать поддержке</h2>
+            <div class="app-card p-5 space-y-4">
+                <p class="text-[11px] text-gray-400" data-lang="support_hint">Опишите вашу проблему.</p>
+                <textarea id="support-text" rows="5" placeholder="..." class="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-xs text-white focus:outline-none focus:border-blue-500 resize-none"></textarea>
+                <button onclick="sendSupportMessage()" class="w-full btn-glow text-white font-bold py-3.5 rounded-2xl text-xs uppercase tracking-wider" data-lang="support_send">Отправить сообщение</button>
+            </div>
+        </div>
+
+        <!-- СТРАНИЦА НАСТРОЕК -->
+        <div id="page-settings" class="page hidden-page space-y-5 animate-fade">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400" data-lang="nav_settings">Настройки</h2>
+            
+            <div class="app-card p-5 relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950/90 to-slate-900 border border-white/[0.06]">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center text-xl font-black text-white uppercase overflow-hidden border border-white/10">
+                        <img id="settings-avatar-img" class="w-full h-full object-cover hidden" src="" alt="">
+                        <span id="settings-avatar-placeholder">U</span>
+                    </div>
+                    <div class="space-y-0.5 flex-1">
+                        <h3 id="settings-profile-name" class="text-sm font-black text-white tracking-wide">Загрузка...</h3>
+                        <p id="settings-profile-username" class="text-xs text-blue-400 font-semibold">@username</p>
+                    </div>
+                </div>
+                
+                <div class="mt-4 pt-4 border-t border-white/[0.05] space-y-2 font-mono text-[11px] text-slate-300">
+                    <div class="flex justify-between items-center bg-black/20 p-2 rounded-xl border border-white/[0.03]">
+                        <span class="text-slate-500">Telegram ID:</span> 
+                        <span id="settings-profile-id" class="text-white font-bold">Поиск...</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-black/20 p-2 rounded-xl border border-white/[0.03]">
+                        <span class="text-slate-500" data-lang="status_label">Статус:</span> 
+                        <span class="text-emerald-400 font-bold" data-lang="status_active">Активен ✔️</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-card p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="block font-semibold text-xs text-gray-400 uppercase tracking-wider" data-lang="history_title">📦 История ваших заявок</span>
+                    <button onclick="clearHistory()" class="text-[10px] uppercase font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 px-2 py-1 rounded-lg active:scale-90 transition-all" data-lang="btn_clear">Очистить</button>
+                </div>
+                <div id="history-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-500 py-4 text-xs" data-lang="history_empty">Вы еще не отправляли заявки</div>
+                </div>
+            </div>
+
+            <div class="app-card p-4 space-y-3">
+                <span class="block font-semibold text-xs text-gray-400 uppercase tracking-wider" data-lang="interface_lang">Язык интерфейса</span>
+                <div class="flex bg-black/40 rounded-2xl p-1 border border-white/5 gap-1">
+                    <button id="l-ru" onclick="toggleLang('ru')" class="flex-1 py-2.5 font-bold text-xs text-slate-400 rounded-xl transition-all">РУС</button>
+                    <button id="l-uz" onclick="toggleLang('uz')" class="flex-1 py-2.5 font-bold text-xs text-slate-400 rounded-xl transition-all">UZB</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full text-center pt-2 pb-6 howto-wrapper transition-all duration-300">
+            <button onclick="openHowToModal()" class="inline-flex items-center gap-1.5 bg-white/[0.02] hover:bg-white/[0.06] border border-white/5 px-5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 active:scale-95 transition-all shadow-lg">
+                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span id="btn-howto-text" data-lang="btn_howto">Как использовать?</span>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- МОДАЛКИ -->
+    <div id="howto-modal" class="fixed inset-0 z-[110] hidden items-center justify-center p-4 bg-black/40 backdrop-blur-xl">
+        <div class="w-full max-w-sm glass-modal p-6 rounded-[32px] space-y-4 relative animate-fade text-slate-200">
+            <button onclick="closeHowToModal()" class="absolute top-4 right-5 text-gray-400 hover:text-white text-lg font-bold">✕</button>
+            <h3 class="text-base font-black text-blue-400 border-b border-white/10 pb-2 uppercase tracking-wide flex items-center gap-2">
+                📖 <span data-lang="howto_title">Инструкция</span>
+            </h3>
+            <div class="text-xs space-y-3 bg-black/30 p-4 rounded-2xl border border-white/5 leading-relaxed overflow-y-auto max-h-72">
+                <div class="space-y-2" id="howto-content"></div>
+            </div>
+            <button onclick="closeHowToModal()" class="w-full btn-glow text-white font-bold py-3 rounded-xl text-xs uppercase" data-lang="modal_info_close">Понятно</button>
+        </div>
+    </div>
+
+    <div id="info-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+        <div class="w-full max-w-sm glass-modal p-6 rounded-[28px] space-y-4 relative">
+            <button onclick="closeInfoModal()" class="absolute top-4 right-5 text-gray-400 hover:text-white text-lg font-bold">✕</button>
+            <h3 class="text-base font-black text-blue-400 border-b border-white/10 pb-2 uppercase tracking-wide" data-lang="modal_info_title">ℹ️ Информация</h3>
+            <div class="text-xs space-y-3 text-slate-200 bg-white/[0.03] p-4 rounded-2xl border border-white/5">
+                <p class="text-amber-400 font-bold text-sm" data-lang="modal_rekv">Реквизиты: @WakeUp_GARANT 🎄</p>
+                <div class="flex items-center justify-between bg-black/40 rounded-xl p-2.5 border border-white/5 font-mono text-white text-sm">
+                    <span id="card-number">5614 6812 5346 3321</span>
+                    <button onclick="copyCardNumber()" class="ml-2 bg-blue-600/30 hover:bg-blue-600/50 text-blue-400 text-[10px] uppercase font-black px-2.5 py-1.5 rounded-lg border border-blue-500/20" data-lang="btn_copy">Копия</button>
+                </div>
+                <p class="pt-1 text-[11px] text-slate-300">🏦 Uz Card • <span class="font-bold text-emerald-400">Gulandom Majidova ✔️</span></p>
+            </div>
+            <button onclick="closeInfoModal()" class="w-full btn-glow text-white font-bold py-3 rounded-xl text-xs uppercase" data-lang="modal_info_close">Понятно</button>
+        </div>
+    </div>
+
+    <div id="profile-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+        <div class="w-full max-w-sm glass-modal p-6 rounded-[28px] space-y-4 relative text-center animate-fade">
+            <button onclick="closeProfileModal()" class="absolute top-4 right-5 text-gray-400 hover:text-white text-lg font-bold">✕</button>
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center text-xl font-black text-white uppercase border border-white/10">
+                <img id="modal-avatar-img" class="w-full h-full object-cover hidden" src="" alt="">
+                <span id="modal-avatar-placeholder">U</span>
+            </div>
+            <div class="space-y-1">
+                <h3 id="profile-name" class="text-sm font-black text-white">Telegram User</h3>
+                <p id="profile-username" class="text-xs text-blue-400 font-medium">@username</p>
+            </div>
+            <button onclick="closeProfileModal()" class="w-full btn-secondary text-slate-300 font-bold py-2.5 rounded-xl text-xs uppercase" data-lang="modal_close_btn">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- ТАББАР -->
+    <div class="nav-container">
+        <div id="nav-ind" class="tab-indicator pos-home"></div>
+        <div class="relative flex justify-around z-10">
+            <button id="nav-btn-home" onclick="switchTab('home')" class="flex flex-col items-center gap-0.5 py-1 flex-1 text-[10px] font-bold text-blue-400">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001.1 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/></svg>
+                <span data-lang="nav_home">Главная</span>
+            </button>
+            <button id="nav-btn-support" onclick="switchTab('support')" class="flex flex-col items-center gap-0.5 py-1 flex-1 text-[10px] font-bold text-slate-500">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7z"/></svg>
+                <span data-lang="nav_support">Поддержка</span>
+            </button>
+            <button id="nav-btn-settings" onclick="switchTab('settings')" class="flex flex-col items-center gap-0.5 py-1 flex-1 text-[10px] font-bold text-slate-500">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.533 1.533 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.533 1.533 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>
+                <span data-lang="nav_settings">Настройки</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let currentActiveTab = 'home';
+        let currentLang = 'ru';
+        let activeGame = 'pubg';
+        let currentStep = 1;
+
+        document.addEventListener('focusin', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                document.body.classList.add('keyboard-open');
+            }
+        });
+        document.addEventListener('focusout', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                document.body.classList.remove('keyboard-open');
+            }
+        });
+
+        const translations = {
+            ru: {
+                game_desc: "Отправка анкеты аккаунта", back_btn: "← Назад", 
+                selected_prod_label: "Выбрано:", nav_home: "Главная", nav_support: "Поддержка", nav_settings: "Настройки", 
+                interface_lang: "Язык интерфейса", form_title: "Анкета", btn_submit: "Отправить", btn_next: "Далее →", 
+                btn_prev: "← Назад", error_msg: "Заполните обязательные поля!", top_info_btn: "Инфо",
+                modal_info_title: "ℹ️ Информация", modal_info_close: "Понятно", step_text: "Шаг",
+                support_hint: "Опишите вашу проблему.", support_send: "Отправить сообщение", btn_reviews: "🔥 Отзывы",
+                btn_garant: "🎄 Гарант", status_label: "Статус:", status_active: "Активен ✔️", modal_close_btn: "Закрыть",
+                history_title: "📦 История ваших заявок", history_empty: "Вы еще не отправляли заявки", history_status: "На проверке ⏳",
+                modal_rekv: "Реквизиты: @WakeUp_GARANT 🎄", card_label: "Номер карты:", btn_copy: "Копия", btn_clear: "Очистить",
+                btn_howto: "Как использовать?", howto_title: "Инструкция",
+                
+                p_nik: "Nik:", p_id: "ID / Уровень:", p_titul: "Titul:", p_murojaat: "Tg murojaat (@username):",
+                p_skinlar: "Скины:", p_uc: "Количество UC:", p_rp: "Royal Pass:", p_narxi: "Narxi:",
+
+                b_nik: "Nik:", b_kubok: "Kubok:", b_titul: "Titul:", b_murojaat: "Tg murojaat (@username):",
+                b_brawler: "Brawler (кол-во):", b_skinlar: "Skinlar:", b_gem: "Gem:", b_giper: "Giperzaryad:",
+                b_bp_plus: "Brawl Pass Plus:", b_bp: "Brawl Pass:", b_narxi: "Narxi:"
+            },
+            uz: {
+                game_desc: "Akkount anketasini yuborish", back_btn: "← Orqaga", 
+                selected_prod_label: "Tanlandi:", nav_home: "Asosiy", nav_support: "Yordam", nav_settings: "Sozlamalar", 
+                interface_lang: "Interfeys tili", form_title: "Anketa", btn_submit: "Yuborish", btn_next: "Keyingisi →", 
+                btn_prev: "← Orqaga", error_msg: "Majburiy maydonlarni to'ldiring!", top_info_btn: "Info",
+                modal_info_title: "ℹ️ Ma'lumot", modal_info_close: "Tushunarli", step_text: "Qadam",
+                support_hint: "Muammoingizni tasvirlab bering.", support_send: "Xabarni yuborish", btn_reviews: "🔥 Sharhlar",
+                btn_garant: "🎄 Garant", status_label: "Holat:", status_active: "Faol ✔️", modal_close_btn: "Yopish",
+                history_title: "📦 Arizalaringiz tarixi", history_empty: "Siz hali ariza yubormadingiz", history_status: "Tekshirilmoqda ⏳",
+                modal_rekv: "Rekvizitlar: @WakeUp_GARANT 🎄", card_label: "Karta raqami:", btn_copy: "Nusxa", btn_clear: "Tozalash",
+                btn_howto: "Qanday foydalaniladi?", howto_title: "Yo'riqnoma",
+                
+                p_nik: "Nik:", p_id: "ID / Levelingiz:", p_titul: "Titul:", p_murojaat: "Tg murojaat (@username):",
+                p_skinlar: "Skinlar:", p_uc: "UC miqdori:", p_rp: "Royal Pass:", p_narxi: "Narxi:",
+
+                b_nik: "Nik:", b_kubok: "Kubok:", b_titul: "Titul:", b_murojaat: "Tg murojaat (@username):",
+                b_brawler: "Brawler:", b_skinlar: "Skinlar:", b_gem: "Gem:", b_giper: "Giperzaryad:",
+                b_bp_plus: "Brawl Pass Plus:", b_bp: "Brawl Pass:", b_narxi: "Narxi:"
+            }
+        };
+
+        const formFields = {
+            pubg: {
+                step1: [
+                    { id: 'p-nik', labelKey: 'p_nik', required: true, fName: "Nik" },
+                    { id: 'p-id', labelKey: 'p_id', required: true, fName: "ID" },
+                    { id: 'p-titul', labelKey: 'p_titul', required: false, fName: "Titul" },
+                    { id: 'p-murojaat', labelKey: 'p_murojaat', required: true, placeholder: '@username', fName: "Tg murojaat" }
+                ],
+                step2: [
+                    { id: 'p-skinlar', labelKey: 'p_skinlar', required: true, fName: "Skinlar" },
+                    { id: 'p-uc', labelKey: 'p_uc', required: true, fName: "UC" },
+                    { id: 'p-rp', labelKey: 'p_rp', required: true, fName: "Royal Pass" },
+                    { id: 'p-narxi', labelKey: 'p_narxi', required: true, fName: "Narxi" }
+                ]
+            },
+            brawl: {
+                step1: [
+                    { id: 'b-nik', labelKey: 'b_nik', required: true, fName: "Nik" },
+                    { id: 'b-kubok', labelKey: 'b_kubok', required: true, fName: "Kubok" },
+                    { id: 'b-titul', labelKey: 'b_titul', required: false, fName: "Titul" },
+                    { id: 'b-murojaat', labelKey: 'b_murojaat', required: true, placeholder: '@username', fName: "Tg murojaat" }
+                ],
+                step2: [
+                    { id: 'b-brawler', labelKey: 'b_brawler', required: true, fName: "Brawler" },
+                    { id: 'b-skinlar', labelKey: 'b_skinlar', required: true, fName: "Skinlar" },
+                    { id: 'b-gem', labelKey: 'b_gem', required: true, fName: "Gem" },
+                    { id: 'b-giper', labelKey: 'b_giper', required: true, fName: "Giperzaryad" },
+                    { id: 'b-bp-plus', labelKey: 'b_bp_plus', required: true, fName: "Brawl Pass Plus" },
+                    { id: 'b-bp', labelKey: 'b_bp', required: true, fName: "Brawl Pass" },
+                    { id: 'b-narxi', labelKey: 'b_narxi', required: true, fName: "Narxi" }
+                ]
+            }
+        };
+
+        // НАДЁЖНЫЙ ЦИКЛИЧЕСКИЙ ПОИСК ОБЪЕКТА TELEGRAM WEBAPP
+        function tryInitTelegram() {
+            const tg = window.Telegram?.WebApp;
+            
+            // Если веб-апп уже подгрузился и внутри есть данные юзера
+            if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+                tg.ready();
+                tg.expand();
+                
+                const user = tg.initDataUnsafe.user;
+                const cleanUsername = user.username ? `@${user.username}` : `${user.first_name || 'User'}`;
+                const fullRealName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Telegram User';
+                
+                document.getElementById('user-nickname').innerText = cleanUsername;
+                document.getElementById('profile-name').innerText = fullRealName;
+                document.getElementById('profile-username').innerText = user.username ? `@${user.username}` : '@no_username';
+                
+                document.getElementById('settings-profile-name').innerText = fullRealName;
+                document.getElementById('settings-profile-username').innerText = user.username ? `@${user.username}` : '@no_username';
+                document.getElementById('settings-profile-id').innerText = user.id;
+
+                if (user.photo_url) {
+                    ['user-avatar-img', 'modal-avatar-img', 'settings-avatar-img'].forEach(id => {
+                        const img = document.getElementById(id);
+                        if(img) { img.src = user.photo_url; img.classList.remove('hidden'); }
+                    });
+                    ['user-avatar-placeholder', 'modal-avatar-placeholder', 'settings-avatar-placeholder'].forEach(id => {
+                        const p = document.getElementById(id); if(p) p.classList.add('hidden');
+                    });
+                }
+            } else {
+                // Если ещё не загрузилось, пробуем снова через 50мс
+                setTimeout(tryInitTelegram, 50);
+            }
+        }
+
+        function fallbackProfile() {
+            document.getElementById('user-nickname').innerText = "@Guest_User";
+            document.getElementById('settings-profile-name').innerText = "Гость";
+            document.getElementById('settings-profile-username').innerText = "@no_tg_data";
+            document.getElementById('settings-profile-id').innerText = "Не определён";
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            fallbackProfile(); // Сначала ставим дефолт
+            tryInitTelegram();  // Начинаем агрессивный цикл поиска данных ТГ
+            toggleLang('ru');
+        });
+
+        function switchTab(tabId) {
+            currentActiveTab = tabId;
+            ['home', 'support', 'settings', 'game-shop'].forEach(t => {
+                document.getElementById(`page-${t}`).classList.add('hidden-page');
+            });
+            document.getElementById(`page-${tabId}`).classList.remove('hidden-page');
+
+            const ind = document.getElementById('nav-ind');
+            ind.className = "tab-indicator";
+            
+            ['home', 'support', 'settings'].forEach(t => {
+                const btn = document.getElementById(`nav-btn-${t}`);
+                if(btn) btn.className = "flex flex-col items-center gap-0.5 py-1 flex-1 text-[10px] font-bold text-slate-500";
+            });
+
+            if(tabId !== 'game-shop') {
+                ind.classList.add(`pos-${tabId}`);
+                const actBtn = document.getElementById(`nav-btn-${tabId}`);
+                if(actBtn) actBtn.className = "flex flex-col items-center gap-0.5 py-1 flex-1 text-[10px] font-bold text-blue-400";
+            }
+            if(tabId === 'settings') renderHistory();
+        }
+
+        function toggleLang(lang) {
+            currentLang = lang;
+            ['ru', 'uz'].forEach(l => {
+                document.getElementById(`l-${l}`).className = l === lang ? "flex-1 py-2.5 font-bold text-xs text-blue-400 bg-blue-500/10 border border-blue-500/20 rounded-xl" : "flex-1 py-2.5 font-bold text-xs text-slate-500 rounded-xl";
+            });
+            document.querySelectorAll('[data-lang]').forEach(el => {
+                const key = el.getAttribute('data-lang');
+                if(translations[lang][key]) el.innerText = translations[lang][key];
+            });
+            updateFormLabels();
+            updateHowToContent();
+        }
+
+        function openGameShop(game) {
+            activeGame = game; currentStep = 1;
+            document.getElementById('selected-item-title').innerText = game === 'pubg' ? 'PUBG MOBILE' : 'BRAWL STARS';
+            buildFormFields(); updateStepView(); switchTab('game-shop');
+        }
+
+        function goBackHome() { switchTab('home'); }
+
+        function buildFormFields() {
+            ['step1', 'step2'].forEach(sk => {
+                const container = document.getElementById(`${sk === 'step1' ? 'step-1' : 'step-2'}-container`);
+                container.innerHTML = '';
+                formFields[activeGame][sk].forEach(f => {
+                    const block = document.createElement('div');
+                    block.className = "space-y-1 animate-fade";
+                    block.innerHTML = `<label id="label-field-${f.id}" class="block text-[11px] font-black uppercase text-slate-400">${translations[currentLang][f.labelKey]}</label>
+                    <input type="text" id="${f.id}" placeholder="${f.placeholder || '...'}" class="w-full bg-black/40 border border-white/5 rounded-2xl px-4 py-3.5 text-xs text-white focus:border-blue-500 focus:outline-none">`;
+                    container.appendChild(block);
+                });
+            });
+        }
+
+        function updateFormLabels() {
+            if(!formFields[activeGame]) return;
+            ['step1', 'step2'].forEach(sk => {
+                formFields[activeGame][sk].forEach(f => {
+                    const lbl = document.getElementById(`label-field-${f.id}`);
+                    if(lbl) lbl.innerText = translations[currentLang][f.labelKey];
+                });
+            });
+        }
+
+        function updateStepView() {
+            document.getElementById('step-counter').innerText = `Шаг ${currentStep} из 2`;
+            document.getElementById('step-1-container').classList.toggle('hidden', currentStep !== 1);
+            document.getElementById('step-2-container').classList.toggle('hidden', currentStep !== 2);
+            document.getElementById('btn-prev-step').classList.toggle('hidden', currentStep === 1);
+            document.getElementById('btn-next-step').classList.toggle('hidden', currentStep === 2);
+            document.getElementById('btn-submit-order').classList.toggle('hidden', currentStep !== 2);
+        }
+
+        function nextStep() {
+            let valid = true;
+            formFields[activeGame].step1.forEach(f => { if(f.required && !document.getElementById(f.id).value.trim()) valid = false; });
+            if(!valid) { document.getElementById('order-error-msg').classList.remove('hidden'); return; }
+            currentStep = 2; updateStepView();
+        }
+        function prevStep() { currentStep = 1; updateStepView(); }
+
+        function createOrderReal() {
+            let valid = true;
+            formFields[activeGame].step2.forEach(f => { if(f.required && !document.getElementById(f.id).value.trim()) valid = false; });
+            if(!valid) { document.getElementById('order-error-msg').classList.remove('hidden'); return; }
+
+            let payload = {
+                type: "verification_form",
+                game: activeGame,
+                fields: {}
+            };
+
+            ['step1', 'step2'].forEach(sk => {
+                formFields[activeGame][sk].forEach(f => {
+                    payload.fields[f.fName] = document.getElementById(f.id).value.trim() || "-";
+                });
+            });
+
+            let history = JSON.parse(localStorage.getItem('user_history') || '[]');
+            history.unshift({ game: activeGame === 'pubg' ? 'PUBG MOBILE' : 'BRAWL STARS', date: new Date().toLocaleDateString() });
+            localStorage.setItem('user_history', JSON.stringify(history));
+
+            const tg = window.Telegram?.WebApp;
+            if (tg) {
+                tg.sendData(JSON.stringify(payload));
+            } else {
+                alert("Данные подготовлены!");
+            }
+        }
+
+        function sendSupportMessage() {
+            const txt = document.getElementById('support-text').value.trim();
+            if(!txt) return;
+            const tg = window.Telegram?.WebApp;
+            if (tg) {
+                tg.sendData(JSON.stringify({ type: "support_message", text: txt }));
+            } else {
+                alert("Отправлено в поддержку!");
+            }
+        }
+
+        function clearHistory() { localStorage.removeItem('user_history'); renderHistory(); }
+        
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            const history = JSON.parse(localStorage.getItem('user_history') || '[]');
+            if(history.length === 0) {
+                list.innerHTML = `<div class="text-center text-gray-500 py-4 text-xs">${translations[currentLang]['history_empty']}</div>`;
+                return;
+            }
+            list.innerHTML = '';
+            history.forEach(item => {
+                list.innerHTML += `<div class="flex justify-between items-center bg-black/30 border border-white/5 p-3 rounded-xl text-xs text-slate-300">
+                    <div><b>${item.game}</b><div class="text-[10px] text-gray-500">${item.date}</div></div>
+                    <span class="text-amber-400 font-medium">${translations[currentLang]['history_status']}</span>
+                </div>`;
+            });
+        }
+
+        function updateHowToContent() {
+            document.getElementById('howto-content').innerHTML = currentLang === 'ru' ? 
+                `<p class="font-bold text-blue-400">Как продать аккаунт?</p><p>Выберите дисциплину на главной странице, заполните пошагово анкету и нажмите «Отправить». Анкета отправится администрации на подтверждение.</p>` : 
+                `<p class="font-bold text-blue-400">Qanday sotiladi?</p><p>Asosiy sahifada o'yinni tanlang, anketani qadam-baqadam to'ldiring va yuboring. Arizangiz adminlarga tekshirishga ketadi.</p>`;
+        }
+
+        function openHowToModal() { document.getElementById('howto-modal').classList.replace('hidden', 'flex'); }
+        function closeHowToModal() { document.getElementById('howto-modal').classList.replace('flex', 'hidden'); }
+        function openInfoModal() { document.getElementById('info-modal').classList.replace('hidden', 'flex'); }
+        function closeInfoModal() { document.getElementById('info-modal').classList.replace('flex', 'hidden'); }
+        function openProfileModal() { document.getElementById('profile-modal').classList.replace('hidden', 'flex'); }
+        function closeProfileModal() { document.getElementById('profile-modal').classList.replace('flex', 'hidden'); }
+
+        function copyCardNumber() {
+            const num = document.getElementById('card-number').innerText;
+            navigator.clipboard.writeText(num).then(() => {
+                const btn = document.querySelector('[data-lang="btn_copy"]');
+                btn.innerText = "✓"; setTimeout(() => { btn.innerText = currentLang === 'ru' ? "Копия" : "Nusxa"; }, 1000);
+            });
+        }
+    </script>
+</body>
+</html>
